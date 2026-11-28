@@ -1,0 +1,23 @@
+{
+  "case_id": "V7",
+  "group_id": "CLEAR",
+  "members": [
+    {"runner_id": "R", "display_number": "007"},
+    {"runner_id": "S", "display_number": "008"}
+  ],
+  "observations": [
+    {"observation_id": "C07", "seconds": 7, "candidates": ["R"]},
+    {"observation_id": "C11", "seconds": 11, "candidates": ["S"]}
+  ],
+  "initial_assignment": {"C07": "R", "C11": "S"},
+  "expected_assignment": {"C07": "R", "C11": "S"},
+  "decisions": [
+    {"request_id": "CJ1", "observation_id": "C07", "runner_id": "R"},
+    {"request_id": "CJ2", "observation_id": "C11", "runner_id": "S"}
+  ],
+  "publication_id": "CLEAR-FINISH",
+  "expected_rows": [
+    {"runner_id": "R", "observation_id": "C07", "seconds": 7, "decision_id": "CJ1"},
+    {"runner_id": "S", "observation_id": "C11", "seconds": 11, "decision_id": "CJ2"}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "case_id": "V4",
+  "group_id": "TIE",
+  "members": [
+    {"runner_id": "P", "display_number": "024"},
+    {"runner_id": "Q", "display_number": "024"}
+  ],
+  "observations": [
+    {"observation_id": "A02", "seconds": 10, "candidates": ["P", "Q"]},
+    {"observation_id": "A01", "seconds": 10, "candidates": ["Q", "P"]}
+  ],
+  "initial_assignment": {"A01": "P", "A02": "Q"},
+  "amendment": {"request_id": "AE1", "observation_id": "A02", "candidates": ["P"]},
+  "expected_assignment": {"A01": "Q", "A02": "P"},
+  "decisions": [
+    {"request_id": "AJ2", "observation_id": "A02", "runner_id": "P"},
+    {"request_id": "AJ1", "observation_id": "A01", "runner_id": "Q"}
+  ],
+  "publication_id": "TIE-FINISH",
+  "expected_rows": [
+    {"runner_id": "Q", "observation_id": "A01", "seconds": 10, "decision_id": "AJ1"},
+    {"runner_id": "P", "observation_id": "A02", "seconds": 10, "decision_id": "AJ2"}
+  ]
+}
