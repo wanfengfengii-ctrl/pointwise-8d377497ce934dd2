@@ -1,11 +1,8 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from json import loads
 
 from operations.contract import Problem, require_text
-from operations.cutoff import get_cutoff
 from operations.storage import write_transaction
-from review.evidence import assemble_review_evidence
-from review.matching import find_complete_assignment
 from roster.freeze import get_frozen_roster
 from timing.candidates import CandidateSet, normalize_candidates, validate_candidates
 from timing.observations import get_observation
@@ -59,23 +56,11 @@ def _pending(request):
             'observation_id': request.observation_id, 'status': 'pending'}
 
 
-def _local_assessment(database, request):
-    if get_cutoff(database, request.group_id) is None:
-        return None
-    evidence = assemble_review_evidence(database, request.group_id)
-    proposed = replace(evidence, candidates={**evidence.candidates, request.observation_id: request.candidates})
-    if find_complete_assignment(proposed, {}) is None:
-        return None
-    return {**request.parameters(), 'status': 'accepted', 'receipt': request.request_id}
-
-
-def _finish(database, request, outcome, *, allow_local=False):
+def _finish(database, request, outcome):
     with write_transaction(database):
         current = lookup_amendment_request(database, request.request_id)
         if current.outcome is not None:
             return current.outcome
-        if outcome is None and allow_local:
-            outcome = _local_assessment(database, request)
         if outcome is None:
             return _pending(current)
         outcome = dict(outcome)
@@ -97,7 +82,7 @@ def submit_amendment(database, request, exchange):
         registered = register_amendment_request(database, request)
         if registered.outcome is not None:
             return registered.outcome
-    return _finish(database, request, exchange('POST', request), allow_local=True)
+    return _finish(database, request, exchange('POST', request))
 
 
 def get_amendment_result(database, request_id, exchange):

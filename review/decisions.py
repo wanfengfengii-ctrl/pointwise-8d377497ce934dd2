@@ -5,7 +5,9 @@ from operations.storage import write_transaction
 from review.matching import find_complete_assignment
 from review.receipts import lookup_decision_receipt, save_decision_receipt
 from review.worksets import (
-    ensure_workset, get_workset, lookup_amendment_check, save_amendment_check,
+    bindings_compatible_with_uncertain_amendments, ensure_workset, get_workset,
+    get_local_revision_request, lookup_amendment_check, save_amendment_check,
+    save_local_candidate_revision, workset_exists,
 )
 from timing.candidates import validate_candidates
 
@@ -58,12 +60,15 @@ def submit_decision(database, decision, fetch_evidence):
     previous = lookup_decision_receipt(database, decision.request_id)
     if previous is not None:
         return previous.replay(decision)
-    ensure_workset(database, decision.group_id, fetch_evidence, refresh=False)
+    if not workset_exists(database, decision.group_id):
+        ensure_workset(database, decision.group_id, fetch_evidence)
     with write_transaction(database):
         previous = lookup_decision_receipt(database, decision.request_id)
         if previous is not None:
             return previous.replay(decision)
-        evidence = get_workset(database, decision.group_id).evidence
+        ensure_workset(database, decision.group_id, fetch_evidence, in_transaction=True)
+        workset = get_workset(database, decision.group_id)
+        evidence = workset.evidence
         if decision.observation_id not in evidence.candidates:
             raise Problem(404, 'observation_unknown')
         if decision.runner_id not in evidence.runner_ids:
@@ -74,7 +79,8 @@ def submit_decision(database, decision, fetch_evidence):
             outcome.update(status='conflict', code='observation_already_decided')
         else:
             bindings[decision.observation_id] = decision.runner_id
-            if find_complete_assignment(evidence, bindings) is None:
+            if (find_complete_assignment(evidence, bindings) is None
+                    or not bindings_compatible_with_uncertain_amendments(workset, database, bindings)):
                 outcome.update(status='conflict', code='no_complete_assignment')
             else:
                 outcome.update(status='accepted', receipt=decision.request_id)
@@ -97,21 +103,31 @@ def settle_amendment(database, request, fetch_evidence):
     previous = lookup_amendment_check(database, request.request_id)
     if previous is not None:
         return _replay_amendment(previous, request)
-    ensure_workset(database, request.group_id, fetch_evidence)
+    if not workset_exists(database, request.group_id):
+        ensure_workset(database, request.group_id, fetch_evidence)
     with write_transaction(database):
         previous = lookup_amendment_check(database, request.request_id)
         if previous is not None:
             return _replay_amendment(previous, request)
-        evidence = get_workset(database, request.group_id).evidence
+        ensure_workset(database, request.group_id, fetch_evidence, in_transaction=True)
+        workset = get_workset(database, request.group_id)
+        existing_request = get_local_revision_request(
+            database, request.group_id, request.observation_id
+        )
+        evidence = workset.evidence
         if request.observation_id not in evidence.candidates:
             raise Problem(404, 'observation_unknown')
         candidates = validate_candidates(request.candidates, evidence.runner_ids)
-        proposed = replace(evidence, candidates={**evidence.candidates, request.observation_id: candidates})
+        if existing_request is not None and existing_request != request.request_id:
+            raise Problem(409, 'request_mismatch')
+        bindings = _bindings(database, request.group_id)
         outcome = {**request.parameters(), 'stage': 'candidate_check'}
-        if find_complete_assignment(proposed, {}) is None:
+        proposed = replace(evidence, candidates={**evidence.candidates, request.observation_id: candidates})
+        if find_complete_assignment(proposed, bindings) is None:
             outcome.update(status='conflict', code='no_complete_assignment')
         else:
             outcome.update(status='accepted', receipt=request.request_id)
+            save_local_candidate_revision(database, request, candidates)
         save_amendment_check(database, request, outcome)
         return outcome
 
